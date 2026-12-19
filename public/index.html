@@ -276,8 +276,8 @@ function irPaginaDoId(lista,id,attr){
 }
 let saveSeq=0,saving=false,lastSaveAt=0;
 let saveRetries=0;
-function save(){
-  clearTimeout(saveTimer);
+let pendingPayload=null;
+function buildSavePayload(){
   db.emprestimos=uniqueById(db.emprestimos);
   db.clientes=uniqueById(db.clientes);
   db.pagamentos=uniqueById(db.pagamentos);
@@ -293,7 +293,11 @@ function save(){
     obs:JSON.stringify({pasta:pastaEmp(e),historico:Array.isArray(e.historico)?e.historico:[],parcelasTipo:e.parcelasTipo||null})
   }));
   const data={clientes:db.clientes,emprestimos:db.emprestimos,pagamentos:uniqueById((db.pagamentos||[]).filter(p=>!ehMeta(p)).concat(metas)),cidades:db.cidades||[],despesas:uniqueById(db.despesas||[])};
-  const rev=serverRevision;
+  return JSON.stringify({data,revision:serverRevision});
+}
+function save(){
+  clearTimeout(saveTimer);
+  pendingPayload=buildSavePayload();
   const seq=++saveSeq;
   saving=true;
   syncMsg('Salvando...');
@@ -301,8 +305,9 @@ function save(){
   saveTimer=setTimeout(async()=>{
     saveTimer=null;
     try{
-      const r=await api('/api/data',{method:'PUT',body:JSON.stringify({data,revision:rev})});
+      const r=await api('/api/data',{method:'PUT',body:pendingPayload});
       if(seq!==saveSeq)return;
+      pendingPayload=null;
       serverRevision=r.revision;
       lastSaveAt=Date.now();
       saveRetries=0;
@@ -314,11 +319,13 @@ function save(){
       console.error('ERRO AO SALVAR:',e.message,e);
       if(String(e.message||'').includes('Outro usuário')){
         try{await load();render(true);syncMsg('Outro usuário alterou os dados. Tela atualizada.');}catch{}
+        pendingPayload=null;
         return;
       }
       if(e.message==='AUTH'){
         syncMsg('❌ Sessão encerrada — faça login novamente');
         if($('syncStatus'))$('syncStatus').style.color='#fecaca';
+        pendingPayload=null;
         return;
       }
       saveRetries++;
@@ -338,6 +345,16 @@ function save(){
     }
   },80);
 }
+window.addEventListener('beforeunload',function(ev){
+  if(!pendingPayload&&!saveTimer&&!saving)return;
+  if(pendingPayload){
+    try{navigator.sendBeacon('/api/data?_method=PUT',new Blob([pendingPayload],{type:'application/json'}));}catch(ex){
+      try{const xhr=new XMLHttpRequest();xhr.open('PUT','/api/data',false);xhr.setRequestHeader('Content-Type','application/json');xhr.send(pendingPayload);}catch(e2){}
+    }
+  }
+  ev.preventDefault();
+  ev.returnValue='Suas alterações ainda estão sendo salvas. Tem certeza que deseja sair?';
+});
 async function load(){
   const x=await api('/api/data');
   serverRevision=Number(x.revision||0);

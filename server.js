@@ -712,7 +712,7 @@ async function handleApi(req, res) {
       return json(res, 500, { erro: 'Falha ao ler os dados no banco.', detalhe: e.message || String(e) });
     }
   }
-  if (route === '/api/data' && req.method === 'PUT') {
+  if (route === '/api/data' && (req.method === 'PUT' || (req.method === 'POST' && (req.url||'').includes('_method=PUT')))) {
     try {
       const body = await readBody(req);
       const data = body.data;
