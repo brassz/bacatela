@@ -716,6 +716,7 @@ async function handleApi(req, res) {
     try {
       const body = await readBody(req);
       const data = body.data;
+      console.log('PUT /api/data usuario=%s papel=%s rev_enviada=%s', session.user.usuario, session.user.papel, body.revision);
       if (!data || !Array.isArray(data.clientes) || !Array.isArray(data.emprestimos) || !Array.isArray(data.pagamentos)) return json(res, 400, { erro: 'Banco inválido.' });
       data.clientes = uniqueById(data.clientes);
       data.emprestimos = uniqueById(data.emprestimos);
@@ -769,7 +770,8 @@ async function handleApi(req, res) {
       return json(res, 200, { ok: true, revision: saved.revision });
     } catch (e) {
       if (e.message === 'revision_conflict') return json(res, 409, { erro: 'Outro usuário alterou os dados. Atualize a página antes de salvar.' });
-      return json(res, e.message === 'BODY_TOO_LARGE' ? 413 : 400, { erro: 'Não foi possível salvar os dados.' });
+      console.error('PUT /api/data', e);
+      return json(res, e.message === 'BODY_TOO_LARGE' ? 413 : 400, { erro: 'Não foi possível salvar os dados.', detalhe: e.message || String(e) });
     }
   }
 
