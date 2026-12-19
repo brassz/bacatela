@@ -616,7 +616,7 @@ async function handleApi(req, res) {
       return json(res, 500, { erro: e.message || 'Falha ao processar a cobrança automática.' });
     }
   }
-  if (session.user.sistemaPendente) {
+  if (session.user.sistemaPendente && !session.user.portal) {
     return json(res, 403, { erro: 'Escolha o sistema para continuar.' });
   }
   if (route === '/api/usuarios' && req.method === 'GET') {
