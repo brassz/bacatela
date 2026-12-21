@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { useStore } from '../store';
 import { Card, StatCard, Btn, Badge } from '../components/Card';
 import { brl, uid, hoje, dataBR, saldo, atrasado, pastaEmp, ehQuitado, primeiroPendente, restanteParcela, montarParcelas, statusEmp, recebidoEmp, jurosEmp, rotuloFreq, snapshotFase, syncTotalContrato, capitalPendente, parcelasSoJuros } from '../utils';
-import { Plus, Search, ChevronDown, ChevronUp, Pencil, Trash2, ArrowRightLeft, AlertTriangle, RefreshCw, DollarSign } from 'lucide-react';
+import { Plus, Search, ChevronDown, ChevronUp, Pencil, Trash2, ArrowRightLeft, AlertTriangle, RefreshCw, DollarSign, CheckCircle } from 'lucide-react';
 
 export default function Emprestimos() {
   const { db, setDb, scopedData } = useStore();
@@ -12,6 +12,8 @@ export default function Emprestimos() {
   const [form, setForm] = useState({});
   const [expandedId, setExpandedId] = useState(null);
   const [modal, setModal] = useState(null);
+  const [quitarModal, setQuitarModal] = useState(null);
+  const [quitarValor, setQuitarValor] = useState('');
 
   const { clientes, emprestimos, pagamentos } = useMemo(() => scopedData(), [scopedData]);
 
@@ -91,6 +93,35 @@ export default function Emprestimos() {
       ...prev,
       emprestimos: prev.emprestimos.map(e => e.id === id ? { ...e, pasta: novaPasta } : e)
     }));
+  }
+
+  function abrirQuitar(e) {
+    const bal = saldo(pagamentos, e);
+    setQuitarValor(bal > 0 ? bal.toFixed(2) : '');
+    setQuitarModal(e);
+  }
+
+  function confirmarQuitar() {
+    const e = quitarModal;
+    if (!e) return;
+    const valor = Number(quitarValor);
+    if (valor < 0) return alert('Valor invalido.');
+    setDb(prev => {
+      const next = { ...prev };
+      if (valor > 0) {
+        const pag = {
+          id: uid(), empId: e.id, parcId: null,
+          valor, data: hoje(), forma: 'Dinheiro', obs: 'Quitacao'
+        };
+        next.pagamentos = [...prev.pagamentos, pag];
+      }
+      next.emprestimos = prev.emprestimos.map(emp =>
+        emp.id === e.id ? { ...emp, dataQuitacao: hoje() } : emp
+      );
+      return next;
+    });
+    setQuitarModal(null);
+    setQuitarValor('');
   }
 
   if (editing !== null) {
@@ -266,6 +297,9 @@ export default function Emprestimos() {
                         Voltar p/ Ativo
                       </Btn>
                     )}
+                    <Btn size="sm" variant="ghost" onClick={() => abrirQuitar(e)}>
+                      <CheckCircle size={12} className="inline mr-1" />Quitar
+                    </Btn>
                     <Btn size="sm" variant="danger" onClick={() => excluir(e.id)}>
                       <Trash2 size={12} className="inline mr-1" />Excluir
                     </Btn>
@@ -279,6 +313,26 @@ export default function Emprestimos() {
 
       {lista.length === 0 && (
         <p className="text-sm text-slate-500 text-center py-8">Nenhum emprestimo encontrado.</p>
+      )}
+
+      {quitarModal && (
+        <div className="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4" onClick={() => setQuitarModal(null)}>
+          <div className="bg-[#0d1b2e] border border-[#1e293b] rounded-xl p-5 w-full max-w-sm space-y-4" onClick={ev => ev.stopPropagation()}>
+            <h3 className="text-lg font-bold text-white">Quitar emprestimo</h3>
+            <p className="text-xs text-slate-400">
+              {nomeCli(quitarModal.clienteId)} · Saldo: {brl(saldo(pagamentos, quitarModal))}
+            </p>
+            <div>
+              <label className="block text-xs text-slate-400 mb-1">Valor pago (R$)</label>
+              <input type="number" step="0.01" value={quitarValor} onChange={ev => setQuitarValor(ev.target.value)}
+                className="w-full" autoFocus />
+            </div>
+            <div className="flex gap-2">
+              <Btn onClick={confirmarQuitar}>Confirmar quitacao</Btn>
+              <Btn variant="ghost" onClick={() => setQuitarModal(null)}>Cancelar</Btn>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );
